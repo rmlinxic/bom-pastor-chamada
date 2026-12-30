@@ -285,6 +285,11 @@ export default function Students() {
                       </span>
                     )}
                   </div>
+                  {student.parent_name?.trim() && (
+                    <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                      Responsável: {student.parent_name.trim()}
+                    </p>
+                  )}
                   <div className="flex items-center gap-2 mt-0.5">
                     <p className="text-xs text-muted-foreground">{student.class_name}</p>
                     {pct !== null && (

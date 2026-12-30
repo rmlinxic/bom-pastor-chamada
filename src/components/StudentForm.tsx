@@ -134,9 +134,10 @@ export default function StudentForm({ student, onClose }: StudentFormProps) {
                 value={form.parent_name}
                 onChange={(e) => setForm((p) => ({ ...p, parent_name: e.target.value }))}
                 onBlur={(e) => setForm((p) => ({ ...p, parent_name: sanitizeText(e.target.value, 200) }))}
-                placeholder="Nome do pai/mãe/responsável"
+                placeholder="Nome completo"
                 maxLength={200}
               />
+              <p className="text-xs text-muted-foreground">Informe o nome completo da mãe. Se só houver o nome do pai, informe o nome completo dele.</p>
             </div>
             <div className="space-y-1">
               <label htmlFor={`${fieldId}-phone`} className="text-sm font-medium">Telefone / WhatsApp</label>
