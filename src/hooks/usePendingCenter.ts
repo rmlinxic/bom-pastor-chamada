@@ -14,7 +14,7 @@ function ownFilter(user: PendingUser) {
 export async function loadPendingCenter(user: PendingUser, date: string, scope: PendingScope) {
   if (!parseLocalDate(date)) throw new Error("Selecione uma data válida.");
   if (!isCatechesisSaturday(date)) throw new Error("As pendências de chamada estão disponíveis somente aos sábados.");
-  let query = supabase.from("students").select("id,name,class_name,catequista_id,paroquia_id,active,paroquias(nome)").eq("active", true);
+  let query = supabase.from("students").select("id,name,class_name,catequista_id,paroquia_id,active,paroquias!students_paroquia_id_fkey(nome)").eq("active", true);
   if (user.role !== "admin") {
     query = canReviewPromotions(user) && user.paroquia_id ? query.eq("paroquia_id", user.paroquia_id) : query.or(ownFilter(user));
   }

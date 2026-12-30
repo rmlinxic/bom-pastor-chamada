@@ -50,6 +50,12 @@ beforeEach(() => {
   mocks.auth.isAdmin = false;
 });
 describe("data hook regressions", () => {
+  it("disambiguates the student parish and catechist embeds by foreign key", async () => {
+    const students = response([]);
+    await (useStudents() as unknown as { queryFn: () => Promise<unknown> }).queryFn();
+    expect(students.select).toHaveBeenCalledWith("*, catequistas!students_catequista_id_fkey(name), paroquias!students_paroquia_id_fkey(nome)");
+  });
+
   it("limits the unassigned class fallback to the teacher's parish in student and attendance queries", async () => {
     const studentQuery = response([]);
     await (useStudents() as unknown as { queryFn: () => Promise<unknown> }).queryFn();

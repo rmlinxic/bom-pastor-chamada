@@ -31,7 +31,7 @@ describe("pending center loading", () => {
     expect(attendance.eq).toHaveBeenCalledWith("date", "2026-10-10");
     expect(pending.eq).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalledWith("promocoes_pendentes");
-    expect(students.select).toHaveBeenCalledWith("id,name,class_name,catequista_id,paroquia_id,active,paroquias(nome)");
+    expect(students.select).toHaveBeenCalledWith("id,name,class_name,catequista_id,paroquia_id,active,paroquias!students_paroquia_id_fkey(nome)");
   });
 
   it("loads all student pages, uses bounded ID chunks, and exhausts dependent pages", async () => {

@@ -42,7 +42,7 @@ export function useStudents() {
     queryFn: async () => {
       let query = db
         .from("students")
-        .select("*, catequistas(name), paroquias(nome)")
+        .select("*, catequistas!students_catequista_id_fkey(name), paroquias!students_paroquia_id_fkey(nome)")
         .eq("active", true)
         .order("class_name", { ascending: true })
         .order("name", { ascending: true })

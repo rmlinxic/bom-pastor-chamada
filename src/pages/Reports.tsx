@@ -246,7 +246,7 @@ export default function Reports() {
       if (archive) { downloadAttendanceArchive(archive); return; }
       const year = Number(selectedYear);
       const [roster, records, masses] = await Promise.all([
-        readAllRows<any>((from, to) => db.from("students").select("id,name,class_name,active,catequista_id,paroquia_id,paroquias(nome)").order("id").range(from, to)),
+        readAllRows<any>((from, to) => db.from("students").select("id,name,class_name,active,catequista_id,paroquia_id,paroquias!students_paroquia_id_fkey(nome)").order("id").range(from, to)),
         readAllRows<any>((from, to) => db.from("attendance").select("*").gte("date", `${year}-01-01`).lte("date", `${year}-12-31`).order("id").range(from, to)),
         readAllRows<any>((from, to) => db.from("mass_attendance").select("*").gte("date", `${year}-01-01`).lte("date", `${year}-12-31`).order("id").range(from, to)),
       ]);

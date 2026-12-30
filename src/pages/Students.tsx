@@ -48,7 +48,7 @@ export default function Students() {
   const [params] = useSearchParams();
   const targetStudentId = params.get("student");
   const openDocuments = params.get("documentos") === "1";
-  const { data: students = [], isLoading } = useStudents();
+  const { data: students = [], isLoading, isError, refetch } = useStudents();
   const rematriculaYears = useParishRematriculaYears(students.map((student) => student.paroquia_id ?? ""));
   const { data: attendance = [] } = useAllAttendance();
   const { data: documentos = [] } = useAllDocumentos();
@@ -148,7 +148,7 @@ export default function Students() {
   return (
     <div>
       <PageHeader title="Catequizandos" subtitle="Gerencie os catequizandos" />
-      {targetStudentId && <div className="mx-4 mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><p>Cadastro selecionado pela central de pendências.</p><Link to="/alunos" className="mt-2 inline-flex text-primary underline">Ver todos os catequizandos</Link>{!isLoading && filtered.length === 0 && <p className="mt-2">Cadastro indisponível nesta visualização.</p>}</div>}
+      {targetStudentId && <div className="mx-4 mb-4 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><p>Cadastro selecionado pela central de pendências.</p><Link to="/alunos" className="mt-2 inline-flex text-primary underline">Ver todos os catequizandos</Link>{!isLoading && !isError && filtered.length === 0 && <p className="mt-2">Cadastro indisponível nesta visualização.</p>}</div>}
 
       <div className="px-4 mb-4 flex gap-2">
         <div className="relative flex-1">
@@ -193,6 +193,15 @@ export default function Students() {
           <Plus className="h-5 w-5" />
         </Button>
       </div>
+
+      {isError && (
+        <div className="mx-4 mb-4 rounded-lg border border-destructive/30 p-4 text-sm" role="alert">
+          <p>Não foi possível carregar os catequizandos.</p>
+          <Button type="button" variant="outline" className="mt-2" onClick={() => void refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      )}
 
       {isLoading && (
         <div className="px-4 space-y-2">
@@ -373,7 +382,7 @@ export default function Students() {
           );
         })}
 
-        {filtered.length === 0 && !isLoading && (
+        {filtered.length === 0 && !isLoading && !isError && (
           <div className="py-10 text-center">
             <p className="text-muted-foreground">Nenhum catequizando encontrado.</p>
           </div>
