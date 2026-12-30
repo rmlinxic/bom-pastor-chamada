@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronUp, ExternalLink, FileText, Loader2, RefreshCw, Save, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,12 +36,13 @@ const humanize = (value: string) => value.replace(/[_-]+/g, " ").replace(/\b\p{L
 
 export default function RematriculasCoordenacao() {
   const { user, isAdmin } = useAuth();
+  const [params] = useSearchParams();
   const { data: parishes = [] } = useParoquias();
   const { data: students = [], isLoading: studentsLoading } = useStudents();
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [selectedParish, setSelectedParish] = useState(user?.paroquia_id ?? "");
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [selectedParish, setSelectedParish] = useState((isAdmin ? params.get("paroquia") : null) ?? user?.paroquia_id ?? "");
+  const [yearInput, setYearInput] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -49,9 +51,26 @@ export default function RematriculasCoordenacao() {
   const [evidenceDownloaded, setEvidenceDownloaded] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
 
-  const { data: campaign, isLoading: campaignLoading } = useQuery({
-    queryKey: ["rematricula-campaign", selectedParish, year],
+  const preferredCampaign = useQuery({
+    queryKey: ["rematricula-campaign-preferred", selectedParish],
     enabled: !!selectedParish,
+    queryFn: async () => {
+      const { data, error } = await db.from("rematricula_campaigns").select("year")
+        .eq("paroquia_id", selectedParish)
+        .order("is_open", { ascending: false })
+        .order("year", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.year as number | undefined;
+    },
+  });
+  const year = Number(yearInput || preferredCampaign.data || new Date().getFullYear());
+  const validYear = Number.isInteger(year) && year >= 2020 && year <= 2200;
+
+  const { data: campaign, isLoading: campaignLoading, isError: campaignError } = useQuery({
+    queryKey: ["rematricula-campaign", selectedParish, year],
+    enabled: !!selectedParish && validYear && !preferredCampaign.isLoading,
     queryFn: async () => {
       const { data, error } = await db.from("rematricula_campaigns").select("year, is_open, payment_instructions")
         .eq("paroquia_id", selectedParish).eq("year", year).maybeSingle();
@@ -73,13 +92,21 @@ export default function RematriculasCoordenacao() {
   });
   const saveCampaign = useMutation({
     mutationFn: async () => {
-      if (!selectedParish) throw new Error("Selecione a paróquia.");
+      if (!selectedParish || !validYear) throw new Error("Selecione a paróquia e informe um ano válido.");
       const { error } = await db.rpc("save_rematricula_campaign", {
         p_paroquia_id: selectedParish, p_year: year, p_is_open: isOpen, p_payment_instructions: paymentInstructions.trim(),
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
+      return year;
     },
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["rematricula-campaign"] }); toast({ title: "Campanha atualizada." }); },
+    onSuccess: (savedYear) => {
+      setYearInput(String(savedYear));
+      void qc.invalidateQueries({ queryKey: ["rematricula-campaign"] });
+      void qc.invalidateQueries({ queryKey: ["rematricula-campaign-preferred"] });
+      void qc.invalidateQueries({ queryKey: ["parish-rematricula-year"] });
+      void qc.invalidateQueries({ queryKey: ["public-rematricula"] });
+      toast({ title: "Campanha atualizada." });
+    },
     onError: (error) => toast({ title: "Não foi possível salvar a campanha.", description: error instanceof Error ? error.message : "Tente novamente.", variant: "destructive" }),
   });
   const visibleRequests = useMemo(() => requests.filter((item) => !selectedParish || item.paroquia_id === selectedParish)
@@ -125,7 +152,12 @@ export default function RematriculasCoordenacao() {
       const { error } = await db.rpc("decide_rematricula", { p_request_id: item.id, p_approve: approve, p_note: (notes[item.id] ?? "").trim() || null });
       if (error) throw error;
     },
-    onSuccess: (_, vars) => { refresh(); toast({ title: vars.approve ? "Rematrícula aprovada." : "Solicitação devolvida." }); },
+    onSuccess: (_, vars) => {
+      refresh();
+      void qc.invalidateQueries({ queryKey: ["students"] });
+      void qc.invalidateQueries({ queryKey: ["public-rematricula"] });
+      toast({ title: vars.approve ? "Rematrícula aprovada." : "Solicitação devolvida." });
+    },
     onError: (error) => toast({ title: "Não foi possível concluir a análise.", description: error instanceof Error ? error.message : "Confira os documentos e tente novamente.", variant: "destructive" }),
   });
   const expandedItem = visibleRequests.find((item) => item.id === expanded);
@@ -155,24 +187,70 @@ export default function RematriculasCoordenacao() {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["rematricula-inventory"] }); toast({ title: "Inventário atualizado." }); },
     onError: () => toast({ title: "Não foi possível atualizar o inventário.", variant: "destructive" }),
   });
-  const selectedStudent = visibleStudents.find((student) => student.id === inventoryStudentId);
+  const selectedStudent = students.find((student) =>
+    student.id === inventoryStudentId && student.paroquia_id === selectedParish);
+  const guardianContacts = useQuery({
+    queryKey: ["student-guardian-contacts", selectedStudent?.id],
+    enabled: !!selectedStudent,
+    queryFn: async () => {
+      if (!selectedStudent) return [];
+      const { data, error } = await supabase.from("student_guardian_contacts")
+        .select("id, guardian_name, phone, email, address")
+        .eq("student_id", selectedStudent.id)
+        .order("guardian_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const enrolled = selectedStudent?.rematriculado === true && selectedStudent.rematricula_ano === year;
+  const approvedRequest = visibleRequests.some((request) =>
+    request.student_id === selectedStudent?.id && request.status === "approved");
+  const enrollmentLocked = (selectedStudent?.rematricula_ano ?? 0) > year;
+  const setEnrollment = useMutation({
+    mutationFn: async (next: boolean) => {
+      if (!selectedStudent || !validYear) throw new Error("Selecione um catequizando e um ano válido.");
+      const { error } = await supabase.rpc("set_student_rematricula", {
+        p_student_id: selectedStudent.id, p_year: year, p_enrolled: next,
+      });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["students"] });
+      void qc.invalidateQueries({ queryKey: ["public-rematricula"] });
+      toast({ title: "Situação da matrícula atualizada." });
+    },
+    onError: (error) => toast({
+      title: "Não foi possível atualizar a matrícula.", description: error.message, variant: "destructive",
+    }),
+  });
   return <div className="pb-8">
     <PageHeader title="Rematrículas" subtitle="Configure a campanha e analise as solicitações da sua paróquia." />
     <div className="mx-4 space-y-4 sm:mx-6">
       {isAdmin && <div className="rounded-xl border bg-card p-4">
         <Label htmlFor="rematricula-parish">Paróquia</Label>
-        <Select value={selectedParish} onValueChange={setSelectedParish}><SelectTrigger id="rematricula-parish" className="mt-2"><SelectValue placeholder="Selecione a paróquia" /></SelectTrigger><SelectContent>{parishes.map((parish) => <SelectItem key={parish.id} value={parish.id}>{parish.nome}</SelectItem>)}</SelectContent></Select>
+        <Select value={selectedParish} onValueChange={(value) => { setSelectedParish(value); setYearInput(""); setInventoryStudentId(""); }}><SelectTrigger id="rematricula-parish" className="mt-2"><SelectValue placeholder="Selecione a paróquia" /></SelectTrigger><SelectContent>{parishes.map((parish) => <SelectItem key={parish.id} value={parish.id}>{parish.nome}</SelectItem>)}</SelectContent></Select>
       </div>}
       <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold">Campanha da rematrícula</h2><p className="text-sm text-muted-foreground">Ao abrir uma campanha, o envio de outro ano é encerrado. Informe as orientações para a taxa de R$ 100,00.</p></div>
-          <div className="flex items-center gap-2"><Label htmlFor="campaign-year">Ano</Label><Input id="campaign-year" type="number" min="2020" max="2200" value={year} className="w-24" onChange={(event) => setYear(Number(event.target.value) || new Date().getFullYear())} /></div>
+          <div className="flex items-center gap-2"><Label htmlFor="campaign-year">Ano</Label><Input id="campaign-year" type="number" min="2020" max="2200" value={yearInput || year} className="w-24" onChange={(event) => setYearInput(event.target.value)} /></div>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div><Label htmlFor="payment-instructions">Orientações de pagamento</Label><Textarea id="payment-instructions" className="mt-1" rows={3} maxLength={4000} placeholder="Informe como pagar a taxa." value={paymentInstructions} onChange={(event) => setPaymentInstructions(event.target.value)} /></div>
-          <div className="flex flex-col gap-2"><Button type="button" variant={isOpen ? "default" : "outline"} onClick={() => setIsOpen((value) => !value)}>{isOpen ? "Campanha aberta" : "Campanha fechada"}</Button><Button onClick={() => saveCampaign.mutate()} disabled={!selectedParish || saveCampaign.isPending || campaignLoading}><Save className="mr-2 h-4 w-4" />Salvar campanha</Button></div>
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={isOpen} onChange={(event) => setIsOpen(event.target.checked)} />
+              Aceitar rematrículas
+            </label>
+            <Button onClick={() => saveCampaign.mutate()} disabled={!selectedParish || !validYear || saveCampaign.isPending || campaignLoading || preferredCampaign.isLoading || campaignError}>
+              <Save className="mr-2 h-4 w-4" />Salvar campanha
+            </Button>
+          </div>
         </div>
-          {campaign && <p className="mt-2 text-xs text-muted-foreground">Última configuração carregada para {campaign.year}. Taxa configurada: R$ 100,00. Ajuste e salve para publicar a nova configuração.</p>}
+        {campaignError && <p role="alert" className="mt-2 text-sm text-destructive">Não foi possível consultar a campanha.</p>}
+        {campaign && <p className="mt-2 text-sm text-muted-foreground">
+          Campanha de {campaign.year} {campaign.is_open ? "aberta" : "fechada"}.{campaign.is_open && !campaign.payment_instructions?.trim() && " Informe as instruções de pagamento para liberar o envio."}
+        </p>}
       </section>
 
       <section className="rounded-xl border bg-card p-4">
@@ -185,6 +263,28 @@ export default function RematriculasCoordenacao() {
         </Select>
         {inventoryStudentId && <div className="mt-4 rounded-lg border p-3">
           <p className="mb-2 text-sm font-semibold">{selectedStudent?.name ?? "Catequizando selecionado"} · {selectedStudent?.class_name ?? ""}</p>
+          {selectedStudent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <p className="text-sm">Matrícula de {year} · <strong>{enrolled ? "Em dia" : "Pendente"}</strong></p>
+            <Button type="button" size="sm" variant="outline" disabled={!validYear || enrollmentLocked || approvedRequest || setEnrollment.isPending}
+              onClick={() => setEnrollment.mutate(!enrolled)}>
+              {enrolled ? "Marcar como pendente" : "Marcar matrícula em dia"}
+            </Button>
+          </div>}
+          {guardianContacts.data && guardianContacts.data.length > 0 && (
+            <div className="mb-3 border-b pb-3">
+              <h3 className="mb-2 text-sm font-semibold">Contatos dos responsáveis</h3>
+              <ul className="space-y-2 text-sm">
+                {guardianContacts.data.map((contact) => (
+                  <li key={contact.id} className="break-words">
+                    <p className="font-medium">{contact.guardian_name}</p>
+                    {contact.phone && <p>{contact.phone}</p>}
+                    {contact.email && <p>{contact.email}</p>}
+                    {contact.address && <p>{contact.address}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {selectedInventory.isLoading ? <p className="text-sm text-muted-foreground">Carregando inventário...</p>
             : selectedInventory.isError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar o inventário deste catequizando.</p>
               : selectedInventory.data?.length ? <div className="space-y-2">{selectedInventory.data.map((doc) => <div key={doc.key} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0"><span className="text-sm">{humanize(doc.key)}</span><Select value={doc.status} onValueChange={(value: InventoryItem["status"]) => setInventory.mutate({ studentId: inventoryStudentId, key: doc.key, status: value })}><SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unknown">Não conferido</SelectItem><SelectItem value="verified">Conferido</SelectItem><SelectItem value="missing">Pendente</SelectItem></SelectContent></Select></div>)}</div>

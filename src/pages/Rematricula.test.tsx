@@ -39,12 +39,36 @@ beforeEach(() => {
 });
 
 describe("public rematricula", () => {
+  it.each([
+    ["registered", "Matrícula em dia"],
+    ["submitted", "Rematrícula aguardando aprovação"],
+  ])("shows the %s status without offering a duplicate form", async (status, message) => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: [{
+        student_id: "s1", name: "Ana Silva", class_name: "Quarta Etapa", year: 2027,
+        registration_status: status, documents: [], fee_cents: 10000,
+      }],
+      error: null,
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getAllByRole("combobox")).toHaveLength(3));
+    choose(1, "Quarta Etapa");
+    choose(2, "Ana Silva");
+
+    await screen.findByText(message);
+    expect(screen.queryByLabelText("Nome do responsável")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar pedido de rematrícula" })).not.toBeInTheDocument();
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
   it("selects by public roster, requires each PDF and receipt, then submits without login", async () => {
     renderPage();
     await waitFor(() => expect(screen.getAllByRole("combobox")).toHaveLength(3));
     choose(1, "Quarta Etapa");
     choose(2, "Ana Silva");
     await screen.findByText("Taxa de rematrícula");
+    expect(screen.getByText("Taxa de rematrícula de Ana Silva - Quarta Etapa")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copiar descrição" })).toBeEnabled();
     const submit = screen.getByRole("button", { name: "Enviar pedido de rematrícula" });
     expect(submit).toBeDisabled();
 

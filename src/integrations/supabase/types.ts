@@ -546,6 +546,42 @@ export type Database = {
         }
         Relationships: []
       }
+      student_guardian_contacts: {
+        Row: {
+          id: string
+          student_id: string
+          guardian_name: string
+          phone: string | null
+          email: string | null
+          address: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          student_id: string
+          guardian_name: string
+          phone?: string | null
+          email?: string | null
+          address?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          student_id?: string
+          guardian_name?: string
+          phone?: string | null
+          email?: string | null
+          address?: string | null
+          created_at?: string
+        }
+        Relationships: [{
+          foreignKeyName: "student_guardian_contacts_student_id_fkey"
+          columns: ["student_id"]
+          isOneToOne: false
+          referencedRelation: "students"
+          referencedColumns: ["id"]
+        }]
+      }
       students: {
         Row: {
           active: boolean
@@ -555,6 +591,8 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          rematriculado: boolean
+          rematricula_ano: number | null
           parent_name: string
           paroquia_id: string | null
           phone: string
@@ -570,6 +608,8 @@ export type Database = {
           name: string
           parent_name: string
           paroquia_id?: string | null
+          rematriculado?: boolean
+          rematricula_ano?: number | null
           phone: string
           updated_at?: string
         }
@@ -583,6 +623,8 @@ export type Database = {
           name?: string
           parent_name?: string
           paroquia_id?: string | null
+          rematriculado?: boolean
+          rematricula_ano?: number | null
           phone?: string
           updated_at?: string
         }
@@ -633,6 +675,7 @@ export type Database = {
         Returns: boolean
       }
       current_catequista_id: { Args: never; Returns: string }
+      get_parish_rematricula_year: { Args: { p_paroquia_id: string }; Returns: number | null }
       is_admin: { Args: never; Returns: boolean }
       is_coordinator: { Args: never; Returns: boolean }
       log_login_attempt: {
@@ -644,6 +687,10 @@ export type Database = {
         Returns: {
           class_name: string
         }[]
+      }
+      set_student_rematricula: {
+        Args: { p_student_id: string; p_year: number; p_enrolled: boolean }
+        Returns: undefined
       }
       public_justification_students: {
         Args: { parish_id: string; stage: string }

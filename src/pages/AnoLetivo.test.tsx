@@ -3,11 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AnoLetivo from "./AnoLetivo";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), navigate: vi.fn(), toast: vi.fn(), write: vi.fn(), archive: vi.fn(), events: [] as string[] }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), navigate: vi.fn(), toast: vi.fn(), write: vi.fn(), archive: vi.fn(), events: [] as string[] }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "coordinator", paroquia_id: "parish" } }) }));
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useSearchParams: () => [new URLSearchParams()] }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("@/lib/attendance-archive", () => ({ downloadAttendanceArchive: mocks.archive }));
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: React.ReactNode }) => <select value={value} onChange={(event) => onValueChange(event.target.value)}>{children}</select>,
@@ -25,6 +25,7 @@ function setup({ loadingError = false, closed = false, archiveError = false, stu
   let studentReads = 0;
   const fixtureStudents = largeArchive ? [...students, ...Array.from({ length: 999 }, (_, index) => ({ ...students[1], id: `inactive-${index}` }))] : students;
   const archiveRecords = largeArchive ? Array.from({ length: 1001 }, (_, index) => ({ id: `record-${index}`, student_id: "inactive", date: `${year}-01-10`, status: "presente" })) : null;
+  mocks.rpc.mockImplementation(async () => { mocks.events.push("rpc"); return { data: { aptos: 1, pendentes: 0 }, error: null }; });
   mocks.archive.mockImplementation(() => {
     mocks.events.push("archive");
     if (archiveError) throw new Error("download failed");
@@ -82,12 +83,16 @@ describe("academic year transition", () => {
   it("keeps current teacher suggestions and promotes students to the chosen destination teacher after archiving", async () => {
     setup();
     await closeYear();
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/coordenador"));
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(`/coordenador?ano=${year}`));
     expect(mocks.events[0]).toBe("archive");
     expect(mocks.archive).toHaveBeenCalledWith(expect.objectContaining({ year, students, catequistas: teachers, attendance: [{ student_id: "inactive", date: `${year}-01-10`, status: "presente" }] }));
-    expect(mocks.write).toHaveBeenCalledWith("students", { class_name: "Segunda Etapa A", catequista_id: "bruno", ano_catequetico: year + 1 });
-    expect(mocks.write).toHaveBeenCalledWith("catequistas", { etapa: "Primeira Etapa A" });
-    expect(mocks.write).toHaveBeenCalledWith("catequistas", { etapa: "Segunda Etapa A" });
+    expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", {
+      p_paroquia_id: "parish", p_year: year,
+      p_destinations: [{ student_id: "student", destino_class_name: "Segunda Etapa A", destino_catequista_id: "bruno" }],
+      p_assignments: expect.arrayContaining([{ turma: "Primeira Etapa A", catequistaId: "ana" }, { turma: "Segunda Etapa A", catequistaId: "bruno" }]),
+    });
+    expect(mocks.events).toEqual(["archive", "rpc"]);
+    expect(mocks.write).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalledWith("promocoes_pendentes");
   });
   it("archives every student and attendance/mass row beyond the 1000-row response cap", async () => {
@@ -117,7 +122,46 @@ describe("academic year transition", () => {
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
     fireEvent.change(second, { target: { value: "ana" } });
     await closeYear();
-    await waitFor(() => expect(mocks.write).toHaveBeenCalledWith("students", expect.objectContaining({ catequista_id: "ana" })));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({ p_destinations: [expect.objectContaining({ destino_catequista_id: "ana" })] })));
+  });
+  it("lets each student keep a different destination and inherits its selected teacher", async () => {
+    setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
+    const menus = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    const destination = menus.find((menu) => menu.value === "Segunda Etapa A")!;
+    fireEvent.change(destination, { target: { value: "Primeira Etapa A" } });
+    expect(screen.getByText("Catequista de destino: Ana")).toBeInTheDocument();
+    await closeYear();
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({
+      p_destinations: [{ student_id: "student", destino_class_name: "Primeira Etapa A", destino_catequista_id: "ana" }],
+    })));
+  });
+  it("requires a responsible catechist when a student moves to a new subturma", async () => {
+    setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
+    const destination = (screen.getAllByRole("combobox") as HTMLSelectElement[]).find((menu) => menu.value === "Segunda Etapa A")!;
+    fireEvent.change(destination, { target: { value: "Segunda Etapa B" } });
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
+    expect(screen.getByText("Catequista de destino: Escolha o responsável da turma acima")).toBeInTheDocument();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("keeps the archive before the single transition RPC when the server rejects the close", async () => {
+    setup();
+    mocks.rpc.mockImplementationOnce(async () => { mocks.events.push("rpc"); return { data: null, error: new Error("Planejamento desatualizado") }; });
+    await closeYear();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "Planejamento desatualizado", variant: "destructive" })));
+    expect(mocks.events).toEqual(["archive", "rpc"]);
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+  it("allows closing the previous year in January workflows", async () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    fireEvent.change(screen.getByLabelText("Ano que será encerrado"), { target: { value: String(year - 1) } });
+    fireEvent.click(screen.getByRole("button", { name: /Prosseguir/ }));
+    await closeYear();
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({ p_year: year - 1 })));
+    expect(mocks.archive).toHaveBeenCalledWith(expect.objectContaining({ year: year - 1 }));
   });
   it("does not write if the archive download fails", async () => {
     setup({ archiveError: true });
@@ -125,6 +169,7 @@ describe("academic year transition", () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" })));
     expect(mocks.archive).toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
   it("does not write if the fresh student snapshot fails", async () => {
@@ -133,6 +178,7 @@ describe("academic year transition", () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" })));
     expect(mocks.archive).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("does not repeat a closed year", async () => {
     setup({ closed: true });
@@ -140,11 +186,13 @@ describe("academic year transition", () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "Este ano catequético já foi encerrado." })));
     expect(mocks.archive).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("blocks planning if teachers cannot load", async () => {
     setup({ loadingError: true });
     await screen.findByRole("alert");
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
     expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

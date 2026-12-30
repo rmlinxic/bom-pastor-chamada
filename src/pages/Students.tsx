@@ -7,7 +7,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PageHeader from "@/components/PageHeader";
-import { useStudents, useDeleteStudent, useImportStudents } from "@/hooks/useStudents";
+import { useStudents, useDeleteStudent, useImportStudents, useParishRematriculaYears } from "@/hooks/useStudents";
 import { useAllAttendance } from "@/hooks/useAttendance";
 import { useAllDocumentos } from "@/hooks/useDocumentos";
 import StudentForm from "@/components/StudentForm";
@@ -49,6 +49,7 @@ export default function Students() {
   const targetStudentId = params.get("student");
   const openDocuments = params.get("documentos") === "1";
   const { data: students = [], isLoading } = useStudents();
+  const rematriculaYears = useParishRematriculaYears(students.map((student) => student.paroquia_id ?? ""));
   const { data: attendance = [] } = useAllAttendance();
   const { data: documentos = [] } = useAllDocumentos();
   const deleteMutation = useDeleteStudent();
@@ -219,6 +220,14 @@ export default function Students() {
               ? docRecord.batismo && docRecord.endereco && docRecord.crisma_padrinho && docRecord.primeira_comunhao
               : docRecord.batismo && docRecord.endereco
             : false;
+          const targetYear = student.paroquia_id ? rematriculaYears.get(student.paroquia_id) : null;
+          const matriculaYear = targetYear ?? student.rematricula_ano;
+          const matriculaYearResolved = !student.paroquia_id || targetYear !== undefined;
+          const matriculaKnown = matriculaYearResolved && Number.isInteger(matriculaYear);
+          const matriculaInDay = matriculaKnown && student.rematriculado === true && student.rematricula_ano === matriculaYear;
+          const matriculaStatus = matriculaKnown
+            ? `${matriculaYear} · ${matriculaInDay ? "em dia" : "pendente"}`
+            : matriculaYearResolved ? "sem ano informado" : "verificando ano";
 
           return (
             <div
@@ -280,6 +289,19 @@ export default function Students() {
                       </span>
                     )}
                   </div>
+                  <span
+                    aria-label={`Matrícula: ${matriculaStatus}`}
+                    className={cn(
+                      "mt-1 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                      matriculaKnown
+                        ? matriculaInDay
+                          ? "bg-success/15 text-success"
+                          : "bg-warning/15 text-warning"
+                        : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    Matrícula {matriculaStatus}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">

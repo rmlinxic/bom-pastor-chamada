@@ -261,7 +261,7 @@ export default function CoordinadorView() {
           <p className="mb-3 text-xs text-muted-foreground">
             Configure a campanha e confira os documentos e pagamentos enviados.
           </p>
-          <Button className="w-full" variant="outline" onClick={() => navigate("/coordenador/rematriculas")}>
+          <Button className="w-full" variant="outline" onClick={() => navigate(`/coordenador/rematriculas?paroquia=${encodeURIComponent(paroquiaId ?? "")}`)}>
             Abrir rematrículas
           </Button>
         </div>
@@ -275,7 +275,7 @@ export default function CoordinadorView() {
           <p className="text-xs text-muted-foreground mb-3">
             Encerra o ano {anoAtual}, promove os alunos aptos automaticamente e permite que você decida o destino dos demais.
           </p>
-          <Button className="w-full" variant="outline" onClick={() => navigate("/ano-letivo")}>
+          <Button className="w-full" variant="outline" onClick={() => navigate(`/ano-letivo?${new URLSearchParams({ paroquia: paroquiaId ?? "", ano: String(anoAtual) })}`)}>
             <GraduationCap className="h-4 w-4 mr-2" /> Iniciar encerramento do ano
           </Button>
         </div>

@@ -1,10 +1,30 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { readAllRows } from "@/lib/query-pages";
 import { useAuth } from "@/contexts/AuthContext";
 
 const db = supabase as any;
+
+/** Open rematriculation year for each parish represented in the visible roster. */
+export function useParishRematriculaYears(paroquiaIds: string[]) {
+  const ids = [...new Set(paroquiaIds.filter(Boolean))].sort();
+  const results = useQueries({
+    queries: ids.map((paroquiaId) => ({
+      queryKey: ["parish-rematricula-year", paroquiaId],
+      queryFn: async (): Promise<number | null> => {
+        const { data, error } = await db.rpc("get_parish_rematricula_year", { p_paroquia_id: paroquiaId });
+        if (error) throw error;
+        return typeof data === "number" && Number.isInteger(data) ? data : null;
+      },
+      staleTime: 60_000,
+    })),
+  });
+  return new Map(ids.map((id, index) => {
+    const result = results[index];
+    return [id, result?.isError ? null : result?.data] as const;
+  }));
+}
 
 function invalidateStudentQueries(queryClient: ReturnType<typeof useQueryClient>) {
   // Student names, ownership and active status also affect reports and counters.

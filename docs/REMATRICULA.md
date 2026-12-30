@@ -5,11 +5,15 @@
 1. Valide a migração [20261229120000_rematricula.sql](../supabase/migrations/20261229120000_rematricula.sql) em um ambiente com o esquema atual da catequese, Supabase Auth, Storage e as migrações de acesso autenticado e de seleção pública já aplicadas.
 2. Acesse **Rematrículas** como coordenação. Selecione o ano e registre as instruções de pagamento da paróquia. O portal informa a taxa fixa de **R$ 100,00**. Ao abrir uma campanha, o envio da campanha anterior da mesma paróquia é encerrado.
 3. Confira o inventário de cada catequizando. Marque **Conferido** quando o documento aplicável estiver no acervo e **Pendente** quando tiver confirmado a falta. Um documento sem conferência precisa passar pelo inventário antes de a família enviar a rematrícula.
-4. Abra a campanha e compartilhe o endereço do portal `/#/rematricula`, respeitando o caminho base do site. Teste em janela anônima antes de divulgar.
+4. O encerramento do ano abre a campanha do ano seguinte. A coordenação também pode abrir ou fechar a campanha a qualquer momento pelo menu **Rematrículas**. Compartilhe o endereço do portal `/#/rematricula`, respeitando o caminho base do site. Teste em janela anônima antes de divulgar.
 
 ## Atendimento e aprovação
 
-A família seleciona etapa e catequizando pelo nome. O portal mostra a situação dos documentos exigidos para a etapa e coleta os PDFs pendentes e o comprovante de pagamento. A coordenação consulta o formulário e os anexos na fila **Rematrículas**. Confira a correspondência com o cadastro e a validade dos documentos antes de aprovar.
+No encerramento, a coordenação escolhe o catequista responsável por cada turma e pode alterar a turma de destino de cada catequizando. O arquivo de histórico é baixado antes da confirmação no banco. A troca de turma, o vínculo do catequista e a abertura da campanha fazem parte da mesma transação.
+
+A situação da matrícula é registrada no próprio cadastro usado pela chamada, com o ano correspondente. Os catequistas podem consultar a situação dos seus catequizandos, e a coordenação pode registrar as matrículas regularizadas diretamente. Uma matrícula em dia ou um pedido já recebido impede um novo envio para o mesmo ano.
+
+A família seleciona etapa e catequizando pelo nome. O portal mostra a situação dos documentos exigidos para a etapa e coleta os PDFs pendentes e o comprovante de pagamento. No Pix, a família usa a descrição pronta do formulário com o nome e a etapa do catequizando. A coordenação consulta o formulário e os anexos na fila **Rematrículas**. Confira a correspondência com o cadastro e a validade dos documentos antes de aprovar.
 
 A seleção por nome não verifica a identidade de quem preenche o formulário. Enquanto a campanha estiver aberta, quem selecionar um catequizando consegue consultar os estados dos documentos exigidos. PDFs, comprovantes, formulários enviados, contatos e decisões ficam disponíveis à equipe autorizada. O pagamento é conferido pela coordenação com base no comprovante.
 
@@ -31,6 +35,6 @@ O navegador e o servidor verificam tamanho e tipo de arquivo, e a tela de confer
 ## Pontos da revisão do app e do banco
 
 - O histórico do repositório pressupõe um esquema existente. Para validar migrações do zero, ainda é necessário consolidar um esquema inicial completo.
-- O encerramento do ano letivo executa várias gravações independentes. Uma interrupção entre elas pode deixar promoções e etapas parcialmente atualizadas. A rematrícula usa uma transação própria para registrar e decidir pedidos.
+- O encerramento usa uma transação para aplicar as atribuições, registrar as decisões pendentes e abrir a campanha do próximo ano. A aprovação da rematrícula grava a situação no cadastro do catequizando.
 - A justificativa pública já divulga nomes e turmas por comunidade. A rematrícula reaproveita essa seleção e acrescenta os estados do inventário durante a campanha.
 - O React Router foi atualizado para 7.18.5. A auditoria npm das dependências de produção passou sem alertas.
