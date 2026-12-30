@@ -1,3 +1,4 @@
+import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,21 +10,30 @@ vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useSearc
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("@/lib/attendance-archive", () => ({ downloadAttendanceArchive: mocks.archive }));
-vi.mock("@/components/ui/select", () => ({
-  Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: React.ReactNode }) => <select value={value} onChange={(event) => onValueChange(event.target.value)}>{children}</select>,
-  SelectTrigger: () => null,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
-}));
+vi.mock("@/components/ui/select", () => {
+  const SelectTriggerMock = () => null;
+  return {
+    Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: React.ReactNode }) => {
+      const trigger = React.Children.toArray(children).find((child) => React.isValidElement(child) && child.type === SelectTriggerMock) as React.ReactElement | undefined;
+      const triggerProps = trigger?.props ?? {};
+      return <select {...triggerProps} value={value} onChange={(event) => onValueChange(event.target.value)}>{children}</select>;
+    },
+    SelectTrigger: SelectTriggerMock,
+    SelectValue: () => null,
+    SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
+  };
+});
 
 const teachers = [{ id: "ana", name: "Ana", etapa: "Primeira Etapa A" }, { id: "bruno", name: "Bruno", etapa: "Segunda Etapa A" }];
 const students = [{ id: "student", name: "Aluno", class_name: "Primeira Etapa A", catequista_id: "ana", active: true }, { id: "inactive", name: "Antigo", class_name: "Primeira Etapa A", catequista_id: "ana", active: false }];
 const year = new Date().getFullYear();
 
-function setup({ loadingError = false, closed = false, archiveError = false, studentsError = false, largeArchive = false, twoStudents = false } = {}) {
+function setup({ loadingError = false, closed = false, archiveError = false, studentsError = false, largeArchive = false, twoStudents = false, mergeClasses = false } = {}) {
   let studentReads = 0;
-  const fixtureStudents = largeArchive ? [...students, ...Array.from({ length: 999 }, (_, index) => ({ ...students[1], id: `inactive-${index}` }))] : twoStudents ? [...students, { ...students[0], id: "student-2", name: "Outro Aluno" }] : students;
+  const fixtureStudents = mergeClasses
+    ? [{ ...students[0], class_name: "Primeira Etapa A" }, { ...students[0], id: "student-2", name: "Outro Aluno", class_name: "Primeira Etapa B", catequista_id: "bruno" }]
+    : largeArchive ? [...students, ...Array.from({ length: 999 }, (_, index) => ({ ...students[1], id: `inactive-${index}` }))] : twoStudents ? [...students, { ...students[0], id: "student-2", name: "Outro Aluno" }] : students;
   const archiveRecords = largeArchive ? Array.from({ length: 1001 }, (_, index) => ({ id: `record-${index}`, student_id: "inactive", date: `${year}-01-10`, status: "presente" })) : null;
   mocks.rpc.mockImplementation(async () => { mocks.events.push("rpc"); return { data: { aptos: 1, pendentes: 0 }, error: null }; });
   mocks.archive.mockImplementation(() => {
@@ -72,7 +82,21 @@ function setup({ loadingError = false, closed = false, archiveError = false, stu
   fireEvent.change(screen.getByPlaceholderText("CONFIRMAR"), { target: { value: "CONFIRMAR" } });
   fireEvent.click(screen.getByRole("button", { name: /Prosseguir/ }));
 }
-async function closeYear() {
+function selectValue(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+async function createFutureClass(name = "Segunda Etapa A", teacher = "bruno", origins = ["Primeira Etapa A"]) {
+  selectValue("Etapa da nova turma", "Segunda Etapa");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Criar turma" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Letra da nova turma (opcional)"), { target: { value: name.endsWith(" A") ? "A" : name.split(" ").slice(-1)[0] } });
+  fireEvent.click(screen.getByRole("button", { name: "Criar turma" }));
+  selectValue(`Catequista de ${name}`, teacher);
+  for (const origin of origins) fireEvent.click(screen.getByLabelText(origin));
+}
+async function closeYear({ plan = true } = {}) {
+  if (plan && !screen.queryByLabelText("Catequista de Segunda Etapa A")) {
+    await createFutureClass();
+  }
   await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: /Revisar/ }));
   fireEvent.click(screen.getByRole("button", { name: "Baixar arquivo e Encerrar Ano" }));
@@ -80,20 +104,25 @@ async function closeYear() {
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.events.length = 0; });
 
 describe("academic year transition", () => {
-  it("keeps current teacher suggestions and promotes students to the chosen destination teacher after archiving", async () => {
+  it("starts with no future classes and requires explicit class, teacher, and continuation choices", async () => {
     setup();
-    await closeYear();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled());
+    await screen.findByText("Nenhuma turma futura criada.");
+    expect(screen.queryByLabelText("Catequista de Segunda Etapa A")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Revisar/ }));
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await createFutureClass("Segunda Etapa A", "bruno", []);
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Primeira Etapa A"));
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled();
+    await closeYear({ plan: false });
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(`/coordenador?ano=${year}`));
-    expect(mocks.events[0]).toBe("archive");
-    expect(mocks.archive).toHaveBeenCalledWith(expect.objectContaining({ year, students, catequistas: teachers, attendance: [{ student_id: "inactive", date: `${year}-01-10`, status: "presente" }] }));
-    expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", {
-      p_paroquia_id: "parish", p_year: year,
+    expect(mocks.events.slice(0, 2)).toEqual(["archive", "rpc"]);
+    expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({
       p_destinations: [{ student_id: "student", destino_class_name: "Segunda Etapa A", destino_catequista_id: "bruno" }],
-      p_assignments: expect.arrayContaining([{ turma: "Primeira Etapa A", catequistaId: "ana" }, { turma: "Segunda Etapa A", catequistaId: "bruno" }]),
-    });
-    expect(mocks.events).toEqual(["archive", "rpc"]);
+      p_assignments: [{ turma: "Segunda Etapa A", catequistaId: "bruno" }],
+    }));
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(mocks.from).not.toHaveBeenCalledWith("promocoes_pendentes");
   });
   it("archives every student and attendance/mass row beyond the 1000-row response cap", async () => {
     setup({ largeArchive: true });
@@ -108,63 +137,47 @@ describe("academic year transition", () => {
     expect(archive.massAttendance.some((record: { id: string }) => record.id === "record-1000")).toBe(true);
     expect(mocks.events[0]).toBe("archive");
   });
-  it("accepts a different destination teacher and blocks duplicate or missing assignments", async () => {
+  it("requires a teacher for every created class", async () => {
     setup();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
-    const menus = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    const first = menus.find((menu) => menu.value === "ana")!;
-    const second = menus.find((menu) => menu.value === "bruno")!;
-    fireEvent.change(second, { target: { value: "ana" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled());
+    await createFutureClass("Segunda Etapa A", "bruno", []);
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
-    fireEvent.change(first, { target: { value: "__none__" } });
+    selectValue("Catequista de Segunda Etapa A", "ana");
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Primeira Etapa A"));
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled();
-    fireEvent.change(second, { target: { value: "__none__" } });
-    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
-    fireEvent.change(second, { target: { value: "ana" } });
-    await closeYear();
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({ p_destinations: [expect.objectContaining({ destino_catequista_id: "ana" })] })));
   });
-  it("lets each student keep a different destination and inherits its selected teacher", async () => {
-    setup();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
-    const menus = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    const destination = menus.find((menu) => menu.value === "Segunda Etapa A")!;
-    fireEvent.change(destination, { target: { value: "Primeira Etapa A" } });
-    expect(screen.getByText("Catequista de destino: Ana")).toBeInTheDocument();
-    await closeYear();
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({
-      p_destinations: [{ student_id: "student", destino_class_name: "Primeira Etapa A", destino_catequista_id: "ana" }],
-    })));
-  });
-  it("creates a future class and sends the entire current class to it", async () => {
-    setup({ twoStudents: true });
-    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
-    fireEvent.change(screen.getByRole("textbox", { name: /Letra da nova turma/ }), { target: { value: "B" } });
-    fireEvent.click(screen.getByRole("button", { name: "Criar turma" }));
-    const menus = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    const groupDestination = menus.find((menu) => menu.value === "Segunda Etapa A")!;
-    fireEvent.change(groupDestination, { target: { value: "Primeira Etapa B" } });
+  it("merges two origin classes into one future class with the chosen teacher", async () => {
+    setup({ mergeClasses: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled());
+    await createFutureClass("Segunda Etapa A", "bruno", []);
     expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
-    const previousClass = screen.getByText("Segunda Etapa A", { selector: "p" }).parentElement!.querySelector("select")!;
-    const createdClass = screen.getByText("Primeira Etapa B *", { selector: "p" }).parentElement!.querySelector("select")!;
-    fireEvent.change(previousClass, { target: { value: "__none__" } });
-    fireEvent.change(createdClass, { target: { value: "bruno" } });
-    await closeYear();
+    fireEvent.click(screen.getByLabelText("Primeira Etapa A"));
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Primeira Etapa B"));
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled();
+    await closeYear({ plan: false });
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({
       p_destinations: [
-        { student_id: "student", destino_class_name: "Primeira Etapa B", destino_catequista_id: "bruno" },
-        { student_id: "student-2", destino_class_name: "Primeira Etapa B", destino_catequista_id: "bruno" },
+        { student_id: "student", destino_class_name: "Segunda Etapa A", destino_catequista_id: "bruno" },
+        { student_id: "student-2", destino_class_name: "Segunda Etapa A", destino_catequista_id: "bruno" },
       ],
     })));
   });
-  it("requires a responsible catechist when a student moves to a new subturma", async () => {
-    setup();
+  it("keeps optional individual destination overrides for students", async () => {
+    setup({ twoStudents: true });
+    await createFutureClass();
+    await createFutureClass("Segunda Etapa B", "ana", []);
     await waitFor(() => expect(screen.getByRole("button", { name: /Revisar/ })).toBeEnabled());
-    const destination = (screen.getAllByRole("combobox") as HTMLSelectElement[]).find((menu) => menu.value === "Segunda Etapa A")!;
-    fireEvent.change(destination, { target: { value: "Segunda Etapa B" } });
-    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
-    expect(screen.getByText("Catequista de destino: Escolha o responsável da turma acima")).toBeInTheDocument();
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Ajustar destino de alunos individualmente"));
+    selectValue("Turma de destino de Aluno", "Segunda Etapa B");
+    await closeYear({ plan: false });
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("close_catechetical_year", expect.objectContaining({
+      p_destinations: [
+        { student_id: "student", destino_class_name: "Segunda Etapa B", destino_catequista_id: "ana" },
+        { student_id: "student-2", destino_class_name: "Segunda Etapa A", destino_catequista_id: "bruno" },
+      ],
+    })));
   });
   it("keeps the archive before the single transition RPC when the server rejects the close", async () => {
     setup();

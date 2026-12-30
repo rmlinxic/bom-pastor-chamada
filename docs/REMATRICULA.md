@@ -9,7 +9,7 @@
 
 ## Atendimento e aprovação
 
-No encerramento, a coordenação cria turmas futuras, indica seus catequistas e transfere uma turma inteira ou ajusta o destino de cada catequizando. A família continua selecionando a turma de referência registrada antes do encerramento. O arquivo de histórico é baixado antes da confirmação no banco. A troca de turma, o vínculo do catequista e a abertura da campanha fazem parte da mesma transação.
+No encerramento, a coordenação começa com um planejamento vazio. Para cada turma futura, escolhe o catequista e marca as turmas atuais que continuarão nela. Também pode ajustar o destino de cada catequizando. A família continua selecionando a turma de referência registrada antes do encerramento. O arquivo de histórico é baixado antes da confirmação no banco. A troca de turma, o vínculo do catequista e a abertura da campanha fazem parte da mesma transação.
 
 A situação da matrícula é registrada no próprio cadastro usado pela chamada, com o ano correspondente. Os catequistas podem consultar a situação dos seus catequizandos, e a coordenação pode registrar as matrículas regularizadas diretamente. Uma matrícula em dia ou um pedido já recebido impede um novo envio para o mesmo ano.
 
