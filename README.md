@@ -36,6 +36,10 @@ A justificativa pública permite escolher comunidade, etapa e nome do catequizan
 
 O espaço inferior das páginas considera a altura real da navegação e da barra de salvar a chamada, incluindo a área segura do celular. A rolagem reserva espaço para que os últimos itens possam aparecer acima dessas barras.
 
+## Rematrícula das famílias
+
+Acesse **Fazer rematrícula** na página inicial ou abra `#/rematricula`. A família seleciona etapa e nome, preenche o formulário, anexa os documentos pendentes e envia o comprovante da taxa de **R$ 100,00**. A coordenação configura o período e o pagamento no menu **Rematrículas**, confere os PDFs e decide os pedidos. Consulte o [roteiro de preparação e conferência](docs/REMATRICULA.md).
+
 ## Configuração e publicação
 
 - [Configuração do Supabase](SUPABASE_SETUP.md): ambiente, esquema e contas.

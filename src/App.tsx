@@ -35,7 +35,10 @@ const AnoLetivo = lazy(() => import("./pages/AnoLetivo"));
 const Calendario = lazy(() => import("./pages/Calendario"));
 const PendingCenter = lazy(() => import("./pages/PendingCenter"));
 
-const PUBLIC_PATHS = ["/justificativa", "/login", "/esqueci-senha", "/redefinir-senha"];
+const Rematricula = lazy(() => import("./pages/Rematricula"));
+const RematriculasCoordenacao = lazy(() => import("./pages/RematriculasCoordenacao"));
+
+const PUBLIC_PATHS = ["/justificativa", "/login", "/esqueci-senha", "/redefinir-senha", "/rematricula"];
 
 function AppLayout() {
   const location = useLocation();
@@ -77,6 +80,8 @@ function AppLayout() {
           <Route path="/calendario" element={<ProtectedRoute><Calendario /></ProtectedRoute>} />
           <Route path="/coordenador" element={<ProtectedRoute access="coordinator"><CoordinadorView /></ProtectedRoute>} />
           <Route path="/ano-letivo" element={<ProtectedRoute access="coordinator"><AnoLetivo /></ProtectedRoute>} />
+          <Route path="/rematricula" element={<Rematricula />} />
+          <Route path="/coordenador/rematriculas" element={<ProtectedRoute access="coordinator"><RematriculasCoordenacao /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute access="admin"><Admin /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

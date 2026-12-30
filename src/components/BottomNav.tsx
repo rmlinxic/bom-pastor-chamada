@@ -7,6 +7,7 @@ import {
   Church,
   Building2,
   CalendarDays,
+  FileCheck2,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,10 @@ export default function BottomNav() {
     tabs = CATECHIST_TABS;
   }
 
+  if (isAdmin || isCoordinator) {
+    tabs = [...tabs, { path: "/coordenador/rematriculas", icon: FileCheck2, label: "Rematrículas" }];
+  }
+
   if (isCatequista && user?.monitorar_missas === false) {
     tabs = tabs.filter((tab) => tab.path !== "/missas");
   }
@@ -104,6 +109,7 @@ export default function BottomNav() {
           return (
             <button
               key={tab.path}
+              aria-current={active ? "page" : undefined}
               onClick={() => navigate(tab.path)}
               className={cn(
                 "interactive-lift relative min-w-0 flex flex-col items-center gap-0.5 rounded-xl",

@@ -256,6 +256,16 @@ export default function CoordinadorView() {
           </Button>
         </div>
 
+        <div className="rounded-lg border border-border bg-card p-4">
+          <h2 className="mb-2 font-bold">Rematrículas</h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Configure a campanha e confira os documentos e pagamentos enviados.
+          </p>
+          <Button className="w-full" variant="outline" onClick={() => navigate("/coordenador/rematriculas")}>
+            Abrir rematrículas
+          </Button>
+        </div>
+
         {/* Botão novo ano catequético */}
         <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
           <div className="flex items-center gap-2 mb-2">

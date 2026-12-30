@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Church, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,15 +98,15 @@ export default function Login() {
         </form>
         <p className="mt-4 text-center text-xs text-muted-foreground">Esqueceu sua senha? Procure o administrador.</p>
 
-        <p className="mt-8 border-t border-border/70 pt-6 text-center text-xs text-muted-foreground">
-          Você é pai ou responsável?{" "}
-          <a
-            href="#/justificativa"
-            className="underline underline-offset-2 hover:text-foreground transition-colors"
-          >
+        <div className="mt-8 space-y-3 border-t border-border/70 pt-6 text-center">
+          <p className="text-sm font-medium">Pais e responsáveis</p>
+          <Link to="/rematricula" className="block text-sm font-semibold text-primary underline underline-offset-2">
+            Fazer rematrícula
+          </Link>
+          <Link to="/justificativa" className="block text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground">
             Enviar justificativa de falta
-          </a>
-        </p>
+          </Link>
+        </div>
       </div>
     </div>
   );
