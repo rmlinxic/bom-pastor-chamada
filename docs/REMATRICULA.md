@@ -5,11 +5,11 @@
 1. Valide a migração [20261229120000_rematricula.sql](../supabase/migrations/20261229120000_rematricula.sql) em um ambiente com o esquema atual da catequese, Supabase Auth, Storage e as migrações de acesso autenticado e de seleção pública já aplicadas.
 2. Acesse **Rematrículas** como coordenação. Selecione o ano e registre as instruções de pagamento da paróquia. O portal informa a taxa fixa de **R$ 100,00**. Ao abrir uma campanha, o envio da campanha anterior da mesma paróquia é encerrado.
 3. Confira o inventário de cada catequizando. Marque **Conferido** quando o documento aplicável estiver no acervo e **Pendente** quando tiver confirmado a falta. Um documento sem conferência precisa passar pelo inventário antes de a família enviar a rematrícula.
-4. O encerramento do ano abre a campanha do ano seguinte. A coordenação também pode abrir ou fechar a campanha a qualquer momento pelo menu **Rematrículas**. Compartilhe o endereço do portal `/#/rematricula`, respeitando o caminho base do site. Teste em janela anônima antes de divulgar.
+4. O encerramento do ano abre a campanha do ano seguinte. A coordenação também pode abrir ou fechar a campanha a qualquer momento pelo menu **Rematrículas**. Use **Liberar rematrículas** para antecipar a abertura antes do encerramento. Compartilhe o endereço do portal `/#/rematricula`, respeitando o caminho base do site. Teste em janela anônima antes de divulgar.
 
 ## Atendimento e aprovação
 
-No encerramento, a coordenação escolhe o catequista responsável por cada turma e pode alterar a turma de destino de cada catequizando. O arquivo de histórico é baixado antes da confirmação no banco. A troca de turma, o vínculo do catequista e a abertura da campanha fazem parte da mesma transação.
+No encerramento, a coordenação cria turmas futuras, indica seus catequistas e transfere uma turma inteira ou ajusta o destino de cada catequizando. A família continua selecionando a turma de referência registrada antes do encerramento. O arquivo de histórico é baixado antes da confirmação no banco. A troca de turma, o vínculo do catequista e a abertura da campanha fazem parte da mesma transação.
 
 A situação da matrícula é registrada no próprio cadastro usado pela chamada, com o ano correspondente. Os catequistas podem consultar a situação dos seus catequizandos, e a coordenação pode registrar as matrículas regularizadas diretamente. Uma matrícula em dia ou um pedido já recebido impede um novo envio para o mesmo ano.
 

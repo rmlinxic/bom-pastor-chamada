@@ -43,7 +43,6 @@ export default function RematriculasCoordenacao() {
   const qc = useQueryClient();
   const [selectedParish, setSelectedParish] = useState((isAdmin ? params.get("paroquia") : null) ?? user?.paroquia_id ?? "");
   const [yearInput, setYearInput] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [inventoryStudentId, setInventoryStudentId] = useState("");
@@ -79,7 +78,6 @@ export default function RematriculasCoordenacao() {
     },
   });
   useEffect(() => {
-    setIsOpen(campaign?.is_open ?? false);
     setPaymentInstructions(campaign?.payment_instructions ?? "");
   }, [campaign, selectedParish, year]);
   const { data: requests = [], isLoading, isError } = useQuery({
@@ -91,7 +89,7 @@ export default function RematriculasCoordenacao() {
     },
   });
   const saveCampaign = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (isOpen: boolean) => {
       if (!selectedParish || !validYear) throw new Error("Selecione a paróquia e informe um ano válido.");
       const { error } = await db.rpc("save_rematricula_campaign", {
         p_paroquia_id: selectedParish, p_year: year, p_is_open: isOpen, p_payment_instructions: paymentInstructions.trim(),
@@ -105,6 +103,8 @@ export default function RematriculasCoordenacao() {
       void qc.invalidateQueries({ queryKey: ["rematricula-campaign-preferred"] });
       void qc.invalidateQueries({ queryKey: ["parish-rematricula-year"] });
       void qc.invalidateQueries({ queryKey: ["public-rematricula"] });
+      void qc.invalidateQueries({ queryKey: ["public-rematricula-classes"] });
+      void qc.invalidateQueries({ queryKey: ["public-rematricula-students"] });
       toast({ title: "Campanha atualizada." });
     },
     onError: (error) => toast({ title: "Não foi possível salvar a campanha.", description: error instanceof Error ? error.message : "Tente novamente.", variant: "destructive" }),
@@ -232,18 +232,20 @@ export default function RematriculasCoordenacao() {
       </div>}
       <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Campanha da rematrícula</h2><p className="text-sm text-muted-foreground">Ao abrir uma campanha, o envio de outro ano é encerrado. Informe as orientações para a taxa de R$ 100,00.</p></div>
+          <div><h2 className="font-semibold">Campanha da rematrícula</h2><p className="text-sm text-muted-foreground">Libere o portal mesmo antes de encerrar o ano. A campanha aberta de outro ano será fechada.</p></div>
           <div className="flex items-center gap-2"><Label htmlFor="campaign-year">Ano</Label><Input id="campaign-year" type="number" min="2020" max="2200" value={yearInput || year} className="w-24" onChange={(event) => setYearInput(event.target.value)} /></div>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div><Label htmlFor="payment-instructions">Orientações de pagamento</Label><Textarea id="payment-instructions" className="mt-1" rows={3} maxLength={4000} placeholder="Informe como pagar a taxa." value={paymentInstructions} onChange={(event) => setPaymentInstructions(event.target.value)} /></div>
           <div className="flex flex-col gap-2">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={isOpen} onChange={(event) => setIsOpen(event.target.checked)} />
-              Aceitar rematrículas
-            </label>
-            <Button onClick={() => saveCampaign.mutate()} disabled={!selectedParish || !validYear || saveCampaign.isPending || campaignLoading || preferredCampaign.isLoading || campaignError}>
-              <Save className="mr-2 h-4 w-4" />Salvar campanha
+            <Button type="button" variant={campaign?.is_open ? "outline" : "default"}
+              disabled={!selectedParish || !validYear || saveCampaign.isPending || campaignLoading || preferredCampaign.isLoading || campaignError}
+              onClick={() => saveCampaign.mutate(!campaign?.is_open)}>
+              {campaign?.is_open ? "Fechar rematrículas" : "Liberar rematrículas"}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => saveCampaign.mutate(campaign?.is_open ?? false)}
+              disabled={!selectedParish || !validYear || saveCampaign.isPending || campaignLoading || preferredCampaign.isLoading || campaignError}>
+              <Save className="mr-2 h-4 w-4" />Salvar orientações
             </Button>
           </div>
         </div>
@@ -276,7 +278,7 @@ export default function RematriculasCoordenacao() {
               <ul className="space-y-2 text-sm">
                 {guardianContacts.data.map((contact) => (
                   <li key={contact.id} className="break-words">
-                    <p className="font-medium">{contact.guardian_name}</p>
+                    <p className="font-medium">{contact.guardian_name ?? "Contato informado na ficha"}</p>
                     {contact.phone && <p>{contact.phone}</p>}
                     {contact.email && <p>{contact.email}</p>}
                     {contact.address && <p>{contact.address}</p>}

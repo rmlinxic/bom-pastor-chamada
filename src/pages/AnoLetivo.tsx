@@ -43,6 +43,9 @@ export default function AnoLetivo() {
   const [selecoes, setSelecoes] = useState<Record<string, string>>({});
   const [destinos, setDestinos] = useState<Record<string, string>>({});
   const [studentSearch, setStudentSearch] = useState("");
+  const [createdClasses, setCreatedClasses] = useState<string[]>([]);
+  const [newStage, setNewStage] = useState<string>(ETAPAS[0]);
+  const [newSuffix, setNewSuffix] = useState("");
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["ano-letivo-planejamento", paroquiaId],
@@ -61,11 +64,18 @@ export default function AnoLetivo() {
   const studentDestination = (student: Student) => destinos[`${paroquiaId}:${student.id}`] ?? destinationClass(student.class_name);
   const turmas = useMemo(() => [...new Set<string>([
     ...ETAPAS,
+    ...createdClasses,
     ...catequistas.map((cat) => cat.etapa).filter((etapa): etapa is string => !!etapa),
     ...students.filter((student) => student.active).map((student) => destinos[`${paroquiaId}:${student.id}`] ?? destinationClass(student.class_name)),
-  ])], [catequistas, students, destinos, paroquiaId]);
+  ])], [catequistas, students, destinos, paroquiaId, createdClasses]);
   const classOptions = [...new Set([...turmas, ...activeStudents.map((student) => student.class_name), ...ETAPAS.flatMap((etapa) => [etapa, ...TURMA_SUFIXOS.map((suffix) => nomeTurma(etapa, suffix))])])];
-  const obrigatorias = new Set(activeStudents.map(studentDestination));
+  const newClassName = nomeTurma(newStage, newSuffix.trim());
+  const canCreateClass = /^[A-Z]{0,3}$/.test(newSuffix.trim()) && !turmas.includes(newClassName);
+  const currentClasses = [...new Set(activeStudents.map((student) => student.class_name))];
+  const moveCurrentClass = (source: string, target: string) => {
+    setDestinos((previous) => ({ ...previous, ...Object.fromEntries(activeStudents.filter((student) => student.class_name === source).map((student) => [`${paroquiaId}:${student.id}`, target])) }));
+  };
+  const obrigatorias = new Set([...createdClasses, ...activeStudents.map(studentDestination)]);
   const atribuicoes = turmas.map((turma) => ({
     turma,
     catequistaId: selecoes[`${paroquiaId}:${turma}`] ?? catequistas.find((cat) => cat.etapa === turma)?.id ?? "",
@@ -126,7 +136,7 @@ export default function AnoLetivo() {
       navigate(`/coordenador?ano=${anoAtual}${isAdmin && paroquiaId ? `&paroquia=${encodeURIComponent(paroquiaId)}` : ""}`);
     },
     onSettled: () => {
-      for (const key of ["students", "promocoes-pendentes", "catequistas", "catequistas-paroquia", "coord-stats", "ano-letivo-planejamento", "pending-center", "rematricula-campaign", "rematricula-queue", "public-rematricula", "rematricula-campaign-preferred", "parish-rematricula-year"]) qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ["students", "promocoes-pendentes", "catequistas", "catequistas-paroquia", "coord-stats", "ano-letivo-planejamento", "pending-center", "rematricula-campaign", "rematricula-queue", "public-rematricula", "public-rematricula-classes", "public-rematricula-students", "rematricula-campaign-preferred", "parish-rematricula-year"]) qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (error) => {
       toast({ title: "Não foi possível concluir o encerramento.", description: error instanceof Error ? error.message : "O encerramento não foi concluído. Recarregue os dados e tente novamente.", variant: "destructive" });
@@ -160,8 +170,37 @@ export default function AnoLetivo() {
           <div className="flex gap-3"><Button variant="outline" className="flex-1" onClick={() => navigate("/coordenador")}>Cancelar</Button><Button className="flex-1" disabled={confirmText !== "CONFIRMAR" || !yearValid} onClick={() => setStep(2)}>Prosseguir<ArrowRight className="h-4 w-4 ml-1" /></Button></div>
         </div>}
         {step === 2 && <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2 items-start">
+            <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+              <p className="font-bold">Turmas atuais · {anoAtual}</p>
+              <p className="text-sm text-muted-foreground">Escolha uma turma futura para mover todos os alunos da turma atual. Depois, ajuste os destinos individuais abaixo.</p>
+              {currentClasses.map((turma) => {
+                const members = activeStudents.filter((student) => student.class_name === turma);
+                const targets = [...new Set(members.map(studentDestination))];
+                const teachers = [...new Set(members.map((student) => catequistas.find((cat) => cat.id === student.catequista_id)?.name).filter(Boolean))];
+                return <div key={turma} className="border-t border-border pt-3 space-y-2">
+                  <p className="text-sm font-semibold">{turma} · {members.length} aluno(s)</p>
+                  <p className="text-xs text-muted-foreground">Catequista atual: {teachers.join(", ") || "Sem catequista ativo"}</p>
+                  <Select value={targets.length === 1 ? targets[0] : "__individual__"} onValueChange={(value) => { if (value !== "__individual__") moveCurrentClass(turma, value); }}>
+                    <SelectTrigger aria-label={`Destino de toda a turma ${turma}`}><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="__individual__" disabled>Destinos individuais</SelectItem>{turmas.map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>;
+              })}
+              {!isLoading && currentClasses.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma turma com alunos ativos.</p>}
+            </div>
           <div className="rounded-lg border border-border bg-card p-4 space-y-4">
-            <p className="flex gap-2 font-bold"><GraduationCap className="h-5 w-5 text-primary" />Catequista de cada etapa em {anoAtual + 1}</p>
+            <p className="flex gap-2 font-bold"><GraduationCap className="h-5 w-5 text-primary" />Turmas futuras · {anoAtual + 1}</p>
+            <div className="rounded-md border border-border p-3 space-y-3">
+              <p className="text-sm font-semibold">Criar turma futura</p>
+              <Select value={newStage} onValueChange={setNewStage}>
+                <SelectTrigger aria-label="Etapa da nova turma"><SelectValue /></SelectTrigger>
+                <SelectContent>{ETAPAS.map((etapa) => <SelectItem key={etapa} value={etapa}>{etapa}</SelectItem>)}</SelectContent>
+              </Select>
+              <Input aria-label="Letra da nova turma (opcional)" placeholder="Letra opcional: A, B, AA…" maxLength={3} value={newSuffix} onChange={(event) => setNewSuffix(event.target.value.toUpperCase())} />
+              <p className="text-xs text-muted-foreground">Nome: {newClassName}. As turmas sugeridas já aparecem abaixo. Escolha um responsável após criar.</p>
+              <Button type="button" variant="outline" disabled={!canCreateClass || isLoading || isError} onClick={() => { setCreatedClasses((previous) => [...previous, newClassName]); setNewSuffix(""); }}>Criar turma</Button>
+            </div>
             <p className="text-sm text-muted-foreground">A atribuição atual é uma sugestão. Escolha quem permanece ou assume cada turma. Cada catequista pode assumir uma turma.</p>
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin mx-auto" /> : isError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar o planejamento. Recarregue a página.</p> : catequistas.length === 0 ? <p>Nenhum catequista ativo encontrado.</p> : atribuicoes.map((item) => <div key={item.turma} className="space-y-2">
               <p id={`turma-${turmas.indexOf(item.turma)}`} className="text-sm font-semibold">{item.turma}{obrigatorias.has(item.turma) ? " *" : ""}</p>
@@ -170,8 +209,9 @@ export default function AnoLetivo() {
                 <SelectContent><SelectItem value="__none__">Sem catequista</SelectItem>{catequistas.map((cat) => <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>)}
-            <p className="text-xs text-muted-foreground">* Turma que receberá alunos: escolha obrigatória.</p>
+            <p className="text-xs text-muted-foreground">* Escolha um catequista para cada turma criada ou que receberá alunos.</p>
             {duplicados && <p role="alert" className="text-sm text-destructive">O mesmo catequista está em mais de uma turma. Ajuste as escolhas.</p>}
+          </div>
           </div>
           {!isLoading && !isError && <div className="rounded-lg border border-border bg-card p-4 space-y-4">
             <p className="font-bold">Turma de destino de cada aluno</p>

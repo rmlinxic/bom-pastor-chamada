@@ -550,7 +550,7 @@ export type Database = {
         Row: {
           id: string
           student_id: string
-          guardian_name: string
+          guardian_name: string | null
           phone: string | null
           email: string | null
           address: string | null
@@ -559,7 +559,7 @@ export type Database = {
         Insert: {
           id?: string
           student_id: string
-          guardian_name: string
+          guardian_name: string | null
           phone?: string | null
           email?: string | null
           address?: string | null
@@ -568,7 +568,7 @@ export type Database = {
         Update: {
           id?: string
           student_id?: string
-          guardian_name?: string
+          guardian_name?: string | null
           phone?: string | null
           email?: string | null
           address?: string | null
@@ -676,6 +676,8 @@ export type Database = {
       }
       current_catequista_id: { Args: never; Returns: string }
       get_parish_rematricula_year: { Args: { p_paroquia_id: string }; Returns: number | null }
+      get_public_rematricula_classes: { Args: { p_paroquia_id: string }; Returns: Json }
+      get_public_rematricula_students: { Args: { p_paroquia_id: string; p_class_name: string }; Returns: Json }
       is_admin: { Args: never; Returns: boolean }
       is_coordinator: { Args: never; Returns: boolean }
       log_login_attempt: {

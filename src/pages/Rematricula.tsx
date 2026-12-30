@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useParoquias } from "@/hooks/useParoquias";
-import { publicJustificationStages, publicJustificationStudentsForStage, usePublicJustificationClasses, usePublicJustificationStudents } from "@/hooks/usePublicJustificationSelection";
+import { publicJustificationStages, publicJustificationStudentsForStage } from "@/hooks/usePublicJustificationSelection";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -55,8 +55,24 @@ export default function Rematricula() {
   const [parishId, setParishId] = useState("");
   const [stage, setStage] = useState("");
   const [studentId, setStudentId] = useState("");
-  const classesQuery = usePublicJustificationClasses(parishId);
-  const studentsQuery = usePublicJustificationStudents(parishId, stage);
+  const classesQuery = useQuery({
+    queryKey: ["public-rematricula-classes", parishId],
+    enabled: !!parishId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_public_rematricula_classes", { p_paroquia_id: parishId });
+      if (error) throw error;
+      return (data ?? []) as { class_name: string }[];
+    },
+  });
+  const studentsQuery = useQuery({
+    queryKey: ["public-rematricula-students", parishId, stage],
+    enabled: !!parishId && !!stage,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_public_rematricula_students", { p_paroquia_id: parishId, p_class_name: stage });
+      if (error) throw error;
+      return (data ?? []) as { id: string; name: string; class_name: string }[];
+    },
+  });
   const stages = useMemo(() => publicJustificationStages(classesQuery.data ?? []), [classesQuery.data]);
   const students = useMemo(() => publicJustificationStudentsForStage(studentsQuery.data ?? [], stage), [studentsQuery.data, stage]);
   const selectedStudent = students.find((item) => item.id === studentId);
@@ -185,6 +201,8 @@ export default function Rematricula() {
         <div className="space-y-1.5"><Label htmlFor="rematricula-parish">Comunidade / paróquia</Label><Select value={parishId} onValueChange={(value) => { setParishId(value); setStage(""); setStudentId(""); }} disabled={parishesQuery.isLoading || parishesQuery.isError || uploadingKey !== null || submit.isPending}><SelectTrigger id="rematricula-parish"><SelectValue placeholder={parishesQuery.isLoading ? "Carregando comunidades…" : "Selecione a comunidade"} /></SelectTrigger><SelectContent>{(parishesQuery.data ?? []).filter((item) => item.ativa).map((item) => <SelectItem key={item.id} value={item.id}>{item.nome}</SelectItem>)}</SelectContent></Select>{parishesQuery.isError && <p role="alert" className="text-sm text-destructive">Não foi possível carregar as comunidades.</p>}</div>
         <div className="space-y-1.5"><Label htmlFor="rematricula-stage">Etapa</Label><Select value={stage} onValueChange={(value) => { setStage(value); setStudentId(""); }} disabled={!parishId || classesQuery.isLoading || uploadingKey !== null || submit.isPending}><SelectTrigger id="rematricula-stage"><SelectValue placeholder={!parishId ? "Selecione a comunidade primeiro" : "Selecione a etapa"} /></SelectTrigger><SelectContent>{stages.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1.5"><Label htmlFor="rematricula-student">Nome do catequizando</Label><Select value={studentId} onValueChange={setStudentId} disabled={!stage || studentsQuery.isLoading || uploadingKey !== null || submit.isPending}><SelectTrigger id="rematricula-student"><SelectValue placeholder={!stage ? "Selecione a etapa primeiro" : "Selecione o nome"} /></SelectTrigger><SelectContent>{students.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}{item.class_name !== stage ? ` · ${item.class_name}` : ""}</SelectItem>)}</SelectContent></Select>{sameNameInClass && <p className="text-xs text-amber-800" role="note">Há catequizandos com este mesmo nome nesta turma. Confirme com a coordenação antes de continuar.</p>}</div>
+        {parishId && classesQuery.isSuccess && stages.length === 0 && <p role="status" className="text-sm text-muted-foreground">As rematrículas ainda não estão abertas nesta comunidade.</p>}
+        {(classesQuery.isError || studentsQuery.isError) && <p role="alert" className="text-sm text-destructive">Não foi possível consultar as turmas. Tente novamente.</p>}
       </CardContent></Card>
 
       {studentId && <>{infoQuery.isLoading ? <p className="text-sm text-muted-foreground" role="status">Carregando dados da rematrícula…</p> : infoQuery.isError ? <Card><CardContent className="pt-6 text-sm text-destructive" role="alert">Não foi possível consultar a rematrícula. Tente novamente.</CardContent></Card> : !info ? <Card><CardContent className="pt-6 text-sm text-muted-foreground">A campanha de rematrícula não está aberta para este catequizando.</CardContent></Card> : registrationStatus !== "available" ? (

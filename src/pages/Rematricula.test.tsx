@@ -31,6 +31,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.upload.mockResolvedValue({ error: null });
   mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === "get_public_rematricula_classes") return { data: [{ class_name: "Quarta Etapa" }], error: null };
+    if (name === "get_public_rematricula_students") return { data: [{ id: "s1", name: "Ana Silva", class_name: "Quarta Etapa" }], error: null };
     if (name === "get_public_rematricula") return { data: [{ student_id: "s1", name: "Ana Silva", class_name: "Quarta Etapa", year: 2027, payment_instructions: "Instruções cadastradas", fee_cents: 10000, documents: [{ key: "batismo", status: "missing" }] }], error: null };
     if (name === "begin_public_rematricula") return { data: { id: "r1", upload_token: "secret" }, error: null };
     if (name === "submit_public_rematricula") return { data: null, error: null };
@@ -43,16 +45,18 @@ describe("public rematricula", () => {
     ["registered", "Matrícula em dia"],
     ["submitted", "Rematrícula aguardando aprovação"],
   ])("shows the %s status without offering a duplicate form", async (status, message) => {
-    mocks.rpc.mockResolvedValueOnce({
+    mocks.rpc.mockImplementation(async (name: string) => name === "get_public_rematricula_classes" ? { data: [{ class_name: "Quarta Etapa" }], error: null } : name === "get_public_rematricula_students" ? { data: [{ id: "s1", name: "Ana Silva", class_name: "Quarta Etapa" }], error: null } : ({
       data: [{
         student_id: "s1", name: "Ana Silva", class_name: "Quarta Etapa", year: 2027,
         registration_status: status, documents: [], fee_cents: 10000,
       }],
       error: null,
-    });
+    }));
     renderPage();
     await waitFor(() => expect(screen.getAllByRole("combobox")).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Etapa" })).toBeEnabled());
     choose(1, "Quarta Etapa");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Nome do catequizando" })).toBeEnabled());
     choose(2, "Ana Silva");
 
     await screen.findByText(message);
@@ -64,7 +68,9 @@ describe("public rematricula", () => {
   it("selects by public roster, requires each PDF and receipt, then submits without login", async () => {
     renderPage();
     await waitFor(() => expect(screen.getAllByRole("combobox")).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Etapa" })).toBeEnabled());
     choose(1, "Quarta Etapa");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Nome do catequizando" })).toBeEnabled());
     choose(2, "Ana Silva");
     await screen.findByText("Taxa de rematrícula");
     expect(screen.getByText("Taxa de rematrícula de Ana Silva - Quarta Etapa")).toBeVisible();
